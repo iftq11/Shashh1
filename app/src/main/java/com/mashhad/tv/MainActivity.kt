@@ -156,69 +156,60 @@ private fun SideNavItem(label: String, icon: String, active: Boolean, expanded: 
 }
 
 @Composable
-private fun HomeBrowse(section: String, onSelect: (ShelfItem) -> Unit) {
-    val scroll = rememberScrollState()
-    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(start = 34.dp, end = 34.dp, top = 24.dp, bottom = 36.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(when (section) { "الأفلام" -> "الأفلام"; "المسلسلات" -> "المسلسلات"; else -> "شاهد شيئًا يستحق وقتك" }, color = Silver, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                Text("اكتشف عالمًا جديدًا في كل مرة", color = Muted, fontSize = 12.sp)
+private fun HomeBrowse(section: String, focusedWork: ShelfItem?, onFocus: (ShelfItem?) -> Unit, onSelect: (ShelfItem) -> Unit) {
+    val shelves = when (section) {
+        "الأفلام" -> listOf(demoShelves[1], demoShelves[2])
+        "المسلسلات" -> listOf(demoShelves[0], demoShelves[2])
+        else -> demoShelves
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        HeroFeature(focusedWork, onClick = { onSelect(focusedWork ?: shelves.first().second.first()) })
+        Spacer(Modifier.height(18.dp))
+        Column(Modifier.padding(horizontal = 48.dp)) {
+            Text(when (section) { "الأفلام" -> "الأفلام"; "المسلسلات" -> "المسلسلات"; else -> "شاهد شيئًا يستحق وقتك" }, color = Silver, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("اكتشف عالمًا جديدًا في كل مرة", color = Muted, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(12.dp))
+        shelves.forEach { (title, shelfItems) ->
+            Column(Modifier.padding(horizontal = 48.dp)) {
+                Text(title, color = Silver, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(10.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) {
+                    items(shelfItems) { item -> PosterCard(item, onFocus = { onFocus(item) }) { onSelect(item) } }
+                }
+                Spacer(Modifier.height(18.dp))
             }
-            Text("مَشهد  /  MASHHAD", color = Color(0xFFD5A2B2), fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
-        Spacer(Modifier.height(20.dp))
-        HeroFeature(onClick = { onSelect(ShelfItem("اختيار الليلة", "مختارات مَشهد", listOf(Color(0xFF62233E), Color(0xFF11121A)), "★")) })
-        Spacer(Modifier.height(28.dp))
-        val shelves = when (section) {
-            "الأفلام" -> listOf(demoShelves[1], demoShelves[2])
-            "المسلسلات" -> listOf(demoShelves[0], demoShelves[2])
-            else -> demoShelves
-        }
-        shelves.forEach { (title, items) ->
-            Text(title, color = Silver, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(13.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(end = 12.dp)) {
-                items(items) { item -> PosterCard(item) { onSelect(item) } }
-            }
-            Spacer(Modifier.height(26.dp))
-        }
-        Text("أضف إضافات Stremio لعرض الكتالوجات والمحتوى الحقيقي هنا.", color = Muted, fontSize = 11.sp)
     }
 }
 
 @Composable
-private fun HeroFeature(onClick: () -> Unit) {
+private fun HeroFeature(item: ShelfItem?, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) 1.015f else 1f, label = "heroFocus")
     Box(
-        Modifier.fillMaxWidth().height(285.dp).scale(scale).onFocusChanged { focused = it.isFocused }
-            .clip(RoundedCornerShape(22.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF62263F), Color(0xFF291725), Color(0xFF10131A))))
-            .border(if (focused) 3.dp else 1.dp, if (focused) Color(0xFFE0A1B5) else Color(0xFF49303C), RoundedCornerShape(22.dp))
+        Modifier.fillMaxWidth().height(420.dp).scale(scale).onFocusChanged { focused = it.isFocused }
+            .background(Brush.linearGradient(item?.colors ?: listOf(Color(0xFF62263F), Color(0xFF291725), Color(0xFF10131A))))
             .clickable(onClick = onClick).focusable()
     ) {
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xEE0A0A0F), Color(0x99200F1A), Color(0x22100F16)))))
         Column(Modifier.align(Alignment.CenterStart).padding(start = 30.dp, end = 28.dp).widthIn(max = 470.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("مَشهد ORIGINAL", color = Color(0xFFE0A1B5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text("ليلتك… لها حكاية", color = Silver, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
-            Text("واجهة سينمائية تجمع أفلامك ومسلسلاتك في مكان واحد.", color = Color(0xFFD0C6CC), fontSize = 14.sp)
+            Text(if (item == null) "مَشهد ORIGINAL" else "مختارات مَشهد", color = Color(0xFFE0A1B5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(item?.title ?: "ليلتك… لها حكاية", color = Silver, fontSize = 38.sp, fontWeight = FontWeight.ExtraBold)
+            Text(item?.subtitle ?: "اكتشف حكايتك القادمة.", color = Color(0xFFD0C6CC), fontSize = 14.sp)
             Spacer(Modifier.height(5.dp))
             Text("استكشف الآن   ›", color = Silver, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(Wine).padding(horizontal = 18.dp, vertical = 11.dp))
         }
-        Box(Modifier.align(Alignment.CenterEnd).padding(end = 48.dp).size(width = 150.dp, height = 210.dp)
-            .clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(listOf(Color(0xFFB14D70), Color(0xFF34182D), Color(0xFF11131A)))),
-            contentAlignment = Alignment.Center) {
-            Text("مَ", color = Color(0x55FFFFFF), fontSize = 92.sp, fontWeight = FontWeight.Black)
-        }
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xAA08090D), Ink))))
     }
 }
 
 @Composable
-private fun PosterCard(item: ShelfItem, onClick: () -> Unit) {
+private fun PosterCard(item: ShelfItem, onFocus: () -> Unit, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) 1.08f else 1f, label = "posterFocus")
-    Column(Modifier.width(156.dp).scale(scale).onFocusChanged { focused = it.isFocused }) {
+    Column(Modifier.width(156.dp).scale(scale).onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }) {
         Box(
             Modifier.fillMaxWidth().height(202.dp).clip(RoundedCornerShape(13.dp))
                 .background(Brush.verticalGradient(item.colors))
