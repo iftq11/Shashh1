@@ -114,7 +114,16 @@ private fun MashhadHome() {
         Box(Modifier.fillMaxSize()) {
             if (selectedWork != null) DetailScreen(selectedWork!!, onBack = { selectedWork = null })
             else when (selected) {
-                "الإضافات" -> AddonsScreen(installed, prefs, catalogTitles, catalogMessage) { addon ->\n                    catalogMessage = "جارٍ تحميل كتالوجات ${addon.name}…"\n                    executor.execute {\n                        val result = fetchAddonCatalogs(addon)\n                        mainHandler.post {\n                            result.onSuccess { rows -> catalogTitles.clear(); catalogTitles.addAll(rows); catalogMessage = "تم تحميل ${rows.size} عمل من ${addon.name}." }\n                                .onFailure { catalogMessage = it.message ?: "تعذر تحميل الكتالوج." }\n                        }\n                    }\n                }
+                "الإضافات" -> AddonsScreen(installed, prefs, catalogTitles, catalogMessage) { addon ->
+                    catalogMessage = "جارٍ تحميل كتالوجات ${addon.name}…"
+                    executor.execute {
+                        val result = fetchAddonCatalogs(addon)
+                        mainHandler.post {
+                            result.onSuccess { rows -> catalogTitles.clear(); catalogTitles.addAll(rows); catalogMessage = "تم تحميل ${rows.size} عمل من ${addon.name}." }
+                                .onFailure { catalogMessage = it.message ?: "تعذر تحميل الكتالوج." }
+                        }
+                    }
+                }
                 "بحث" -> SearchScreen()
                 "الإعدادات" -> SettingsScreen()
                 else -> HomeBrowse(selected, focusedWork, onFocus = { focusedWork = it }, onSelect = { selectedWork = it })
@@ -290,7 +299,12 @@ private fun AddonsScreen(installed: MutableList<StremioAddon>, prefs: android.co
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(34.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("إضافات Stremio", color = Silver, fontSize = 27.sp, fontWeight = FontWeight.Bold)
         Text("أضف رابط Manifest لإضافة متوافقة. يتم التحقق من بياناتها وحفظها على الجهاز.", color = Muted, fontSize = 13.sp)
-        SmallAction("تجربة كتالوجات Cinemeta") {\n            val demo = StremioAddon("Cinemeta", "https://v3-cinemeta.strem.io/manifest.json", "com.linvo.cinemeta")\n            if (installed.none { it.url == demo.url }) { installed.add(demo); saveAddons(installed, prefs) }\n            onLoadCatalog(demo)\n        }\n        AddonEntry { addon ->
+        SmallAction("تجربة كتالوجات Cinemeta") {
+            val demo = StremioAddon("Cinemeta", "https://v3-cinemeta.strem.io/manifest.json", "com.linvo.cinemeta")
+            if (installed.none { it.url == demo.url }) { installed.add(demo); saveAddons(installed, prefs) }
+            onLoadCatalog(demo)
+        }
+        AddonEntry { addon ->
             if (installed.none { it.url == addon.url }) installed.add(addon)
             saveAddons(installed, prefs)
         }
@@ -308,7 +322,15 @@ private fun AddonsScreen(installed: MutableList<StremioAddon>, prefs: android.co
                 }
             }
         }
-        Text(catalogMessage, color = Color(0xFFD39AAE), fontSize = 12.sp)\n        if (catalogTitles.isNotEmpty()) {\n            Text("نتائج الكتالوج", color = Silver, fontSize = 19.sp, fontWeight = FontWeight.Bold)\n            catalogTitles.forEach { row ->\n                Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(9.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {\n                    Column(Modifier.weight(1f)) { Text(row.title, color = Silver, fontSize = 13.sp, fontWeight = FontWeight.SemiBold); Text(row.type + " • " + row.id, color = Muted, fontSize = 10.sp) }\n                }\n            }\n        }
+        Text(catalogMessage, color = Color(0xFFD39AAE), fontSize = 12.sp)
+        if (catalogTitles.isNotEmpty()) {
+            Text("نتائج الكتالوج", color = Silver, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            catalogTitles.forEach { row ->
+                Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(9.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text(row.title, color = Silver, fontSize = 13.sp, fontWeight = FontWeight.SemiBold); Text(row.type + " • " + row.id, color = Muted, fontSize = 10.sp) }
+                }
+            }
+        }
     }
 }
 
