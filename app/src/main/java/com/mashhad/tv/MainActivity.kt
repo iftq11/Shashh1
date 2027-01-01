@@ -230,18 +230,22 @@ private fun PosterCard(item: ShelfItem, onFocus: () -> Unit, onClick: () -> Unit
 
 @Composable
 private fun DetailScreen(item: ShelfItem, onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(34.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Text("‹  رجوع", color = Color(0xFFD7A0B2), fontSize = 15.sp, modifier = Modifier.clickable(onClick = onBack).focusable())
-        Box(Modifier.fillMaxWidth().height(255.dp).clip(RoundedCornerShape(20.dp)).background(Brush.horizontalGradient(item.colors))) {
-            Column(Modifier.align(Alignment.CenterStart).padding(28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(Ink)) {
+        Box(Modifier.fillMaxWidth().height(500.dp).background(Brush.verticalGradient(item.colors + listOf(Ink)))) {
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xDD08090D), Color(0x5508090D), Color.Transparent))))
+            Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 52.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                Text("‹  رجوع", color = Color(0xFFD7A0B2), fontSize = 15.sp, modifier = Modifier.clickable(onClick = onBack).focusable())
+                Spacer(Modifier.height(42.dp))
                 Text("مَشهد", color = Color(0xFFE0A1B5), fontSize = 12.sp)
-                Text(item.title, color = Silver, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                Text(item.title, color = Silver, fontSize = 40.sp, fontWeight = FontWeight.Bold)
                 Text(item.subtitle, color = Muted, fontSize = 14.sp)
-                Text("تفاصيل العمل ومصادر المشاهدة ستظهر بعد ربط كتالوج الإضافات.", color = Silver, fontSize = 13.sp)
+                Text("تفاصيل العمل ومصادر المشاهدة", color = Silver, fontSize = 13.sp)
             }
         }
-        Text("عن العمل", color = Silver, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("هذه بطاقة عرض تجريبية لتصميم صفحة التفاصيل. المحتوى المعروض الآن تجريبي وليس بيانات من إضافة.", color = Muted, fontSize = 13.sp)
+        Column(Modifier.padding(horizontal = 52.dp, vertical = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("عن العمل", color = Silver, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("تفاصيل هذا العمل ستظهر هنا عند ربط كتالوجات الإضافات.", color = Muted, fontSize = 13.sp)
+        }
     }
 }
 
