@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -94,7 +96,7 @@ private fun MashhadHome() {
     var selectedWork by remember { mutableStateOf<ShelfItem?>(null) }
     var focusedWork by remember { mutableStateOf<ShelfItem?>(null) }
     BackHandler { when { selectedWork != null -> selectedWork = null; expanded -> expanded = false; selected != "الرئيسية" -> selected = "الرئيسية"; else -> Unit } }
-    val tabs = listOf("الرئيسية", "الأفلام", "المسلسلات", "بحث", "الإضافات")
+    val tabs = listOf("الرئيسية", "الأفلام", "المسلسلات", "بحث")
     val installed = remember { mutableStateListOf<StremioAddon>() }
     val catalogTitles = remember { mutableStateListOf<CatalogTitle>() }
     var catalogMessage by remember { mutableStateOf("لم يتم تحميل كتالوج بعد.") }
@@ -114,7 +116,8 @@ private fun MashhadHome() {
         Box(Modifier.fillMaxSize()) {
             if (selectedWork != null) DetailScreen(selectedWork!!, onBack = { selectedWork = null })
             else when (selected) {
-                "الإضافات" -> AddonsScreen(installed, prefs, catalogTitles, catalogMessage) { addon ->
+                "بحث" -> SearchScreen()
+                "الإعدادات" -> SettingsScreen(installed, prefs, catalogTitles, catalogMessage) { addon ->
                     catalogMessage = "جارٍ تحميل كتالوجات ${addon.name}…"
                     executor.execute {
                         val result = fetchAddonCatalogs(addon)
@@ -124,18 +127,17 @@ private fun MashhadHome() {
                         }
                     }
                 }
-                "بحث" -> SearchScreen()
-                "الإعدادات" -> SettingsScreen()
                 else -> HomeBrowse(selected, focusedWork, onFocus = { focusedWork = it }, onSelect = { selectedWork = it })
             }
         }
         if (!expanded) {
-            Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).size(width = 44.dp, height = 66.dp)
-                .clip(RoundedCornerShape(14.dp)).background(Color(0xDD21141D))
-                .onPreviewKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionRight) { expanded = true; true } else false
-                }.clickable { expanded = true }.focusable(), contentAlignment = Alignment.Center) {
-                Text("م", color = Color(0xFFE0A1B5), fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+            Box(Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 22.dp)
+                .width(54.dp).height(54.dp).clip(RoundedCornerShape(14.dp))
+                .background(Color(0xDD21141D))
+                .onFocusChanged { if (it.isFocused) expanded = true }
+                .clickable { expanded = true }.focusable(), contentAlignment = Alignment.Center) {
+                Text(if (expanded) "مَشهد" else "م", color = Color(0xFFE0A1B5),
+                    fontSize = if (expanded) 17.sp else 28.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
         if (expanded) {
@@ -143,12 +145,11 @@ private fun MashhadHome() {
                 Spacer(Modifier.weight(1f).fillMaxHeight().clickable { expanded = false })
                 Column(Modifier.width(236.dp).fillMaxHeight().background(Brush.verticalGradient(listOf(Color(0xF51B151E), Color(0xF50A090E))))
                     .padding(horizontal = 18.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(13.dp), horizontalAlignment = Alignment.Start) {
-                    Text("م", color = Color(0xFFE0A1B5), fontSize = 38.sp, fontWeight = FontWeight.Black)
-                    Text("مَشهد", color = Silver, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("مَشهد", color = Silver, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
                     Text("سينما بيتك", color = Color(0xFFD28AA1), fontSize = 10.sp)
                     Spacer(Modifier.height(18.dp))
                     tabs.forEachIndexed { index, tab ->
-                        SideNavItem(tab, listOf("⌂", "▣", "▤", "⌕", "＋")[index], selected == tab, true) { selected = tab; selectedWork = null; expanded = false }
+                        SideNavItem(tab, listOf("⌂", "▣", "▤", "⌕")[index], selected == tab, true) { selected = tab; selectedWork = null; expanded = false }
                     }
                     SideNavItem("الإعدادات", "⚙", selected == "الإعدادات", true) { selected = "الإعدادات"; selectedWork = null; expanded = false }
                     Spacer(Modifier.weight(1f))
@@ -235,7 +236,8 @@ private fun PosterCard(item: ShelfItem, onFocus: () -> Unit, onClick: () -> Unit
         Box(
             Modifier.fillMaxWidth().height(202.dp).clip(RoundedCornerShape(13.dp))
                 .background(Brush.verticalGradient(item.colors))
-                .border(if (focused) 3.dp else 1.dp, if (focused) Color(0xFFE4A4B9) else Color(0xFF40323A), RoundedCornerShape(13.dp))
+                 .border(if (focused) 3.dp else 1.dp, if (focused) Color(0xFFE4A4B9) else Color(0xFF40323A), RoundedCornerShape(13.dp))
+                .focusProperties { up = FocusRequester.Cancel; down = FocusRequester.Cancel }
                 .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }
                 .clickable(onClick = onClick).focusable(),
             contentAlignment = Alignment.Center
@@ -273,11 +275,47 @@ private fun DetailScreen(item: ShelfItem, onBack: () -> Unit) {
 }
 
 @Composable
-private fun SettingsScreen() {
-    Column(Modifier.fillMaxSize().padding(42.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+private fun SettingsScreen(
+    installed: MutableList<StremioAddon>,
+    prefs: android.content.SharedPreferences,
+    catalogTitles: List<CatalogTitle>,
+    catalogMessage: String,
+    onLoadCatalog: (StremioAddon) -> Unit
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(42.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Text("الإعدادات", color = Silver, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-        Text("إعدادات مَشهد", color = Color(0xFFD28AA1), fontSize = 16.sp)
-        Text("سيتم إضافة خيارات الصورة والصوت والترجمة والتحكم لاحقًا.", color = Muted, fontSize = 14.sp)
+        Text("الإضافات والكتالوجات", color = Color(0xFFD28AA1), fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text("أضف أي إضافة Stremio عبر رابط Manifest. بعد التثبيت يمكنك تحميل كتالوجاتها من هنا.",
+            color = Muted, fontSize = 13.sp)
+        AddonEntry { addon ->
+            if (installed.none { it.url == addon.url }) installed.add(addon)
+            saveAddons(installed, prefs)
+        }
+        Text("الإضافات المثبّتة • ${installed.size}", color = Silver, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        if (installed.isEmpty()) Text("لا توجد إضافات مثبتة حتى الآن.", color = Muted, fontSize = 13.sp)
+        installed.toList().forEach { addon ->
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Panel).padding(15.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(addon.name, color = Silver, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(addon.url, color = Muted, fontSize = 10.sp, maxLines = 1)
+                }
+                SmallAction("الكتالوجات") { onLoadCatalog(addon) }
+                SmallAction("حذف") { installed.remove(addon); saveAddons(installed, prefs) }
+            }
+        }
+        Text(catalogMessage, color = Color(0xFFD39AAE), fontSize = 12.sp)
+        if (catalogTitles.isNotEmpty()) {
+            Text("نتائج الكتالوج", color = Silver, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            catalogTitles.forEach { row ->
+                Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(9.dp)).padding(12.dp)) {
+                    Text(row.title, color = Silver, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(row.type + " • " + row.id, color = Muted, fontSize = 10.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
         Text("مَشهد • إصدار تجريبي", color = Muted, fontSize = 12.sp)
     }
 }
@@ -294,45 +332,6 @@ private fun SearchScreen() {
     }
 }
 
-@Composable
-private fun AddonsScreen(installed: MutableList<StremioAddon>, prefs: android.content.SharedPreferences, catalogTitles: List<CatalogTitle>, catalogMessage: String, onLoadCatalog: (StremioAddon) -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(34.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("إضافات Stremio", color = Silver, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-        Text("أضف رابط Manifest لإضافة متوافقة. يتم التحقق من بياناتها وحفظها على الجهاز.", color = Muted, fontSize = 13.sp)
-        SmallAction("تجربة كتالوجات Cinemeta") {
-            val demo = StremioAddon("Cinemeta", "https://v3-cinemeta.strem.io/manifest.json", "com.linvo.cinemeta")
-            if (installed.none { it.url == demo.url }) { installed.add(demo); saveAddons(installed, prefs) }
-            onLoadCatalog(demo)
-        }
-        AddonEntry { addon ->
-            if (installed.none { it.url == addon.url }) installed.add(addon)
-            saveAddons(installed, prefs)
-        }
-        Text("الإضافات المثبّتة  •  ${installed.size}", color = Silver, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-        if (installed.isEmpty()) Text("لا توجد إضافات مثبتة حتى الآن.", color = Muted, fontSize = 13.sp)
-        installed.toList().forEach { addon ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Panel).padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(addon.name, color = Silver, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    Text(addon.url, color = Muted, fontSize = 10.sp, maxLines = 1)
-                }
-                SmallAction("حذف") {
-                    installed.remove(addon)
-                    saveAddons(installed, prefs)
-                }
-            }
-        }
-        Text(catalogMessage, color = Color(0xFFD39AAE), fontSize = 12.sp)
-        if (catalogTitles.isNotEmpty()) {
-            Text("نتائج الكتالوج", color = Silver, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            catalogTitles.forEach { row ->
-                Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(9.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text(row.title, color = Silver, fontSize = 13.sp, fontWeight = FontWeight.SemiBold); Text(row.type + " • " + row.id, color = Muted, fontSize = 10.sp) }
-                }
-            }
-        }
-    }
-}
 
 private fun saveAddons(installed: List<StremioAddon>, prefs: android.content.SharedPreferences) {
     val array = JSONArray()
