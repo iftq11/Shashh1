@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.mashhad.tv"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.mashhad.tv"
