@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -128,14 +129,7 @@ private fun NavItem(label: String, active: Boolean, onClick: () -> Unit) {
             .focusable()
             .padding(horizontal = 14.dp, vertical = 13.dp)
     ) {
-        androidx.tv.material3.ClickableSurface(
-            onClick = onClick,
-            modifier = Modifier.fillMaxWidth(),
-            colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
-                containerColor = Color.Transparent,
-                focusedContainerColor = Color.Transparent
-            )
-        ) {
+        Box(Modifier.fillMaxWidth().clickable(onClick = onClick).focusable()) {
             Text(label, color = if (active) Silver else Muted, fontSize = 15.sp)
         }
     }
@@ -145,18 +139,15 @@ private fun NavItem(label: String, active: Boolean, onClick: () -> Unit) {
 private fun ActionTile(label: String, primary: Boolean, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) 1.05f else 1f, label = "tileScale")
-    androidx.tv.material3.ClickableSurface(
-        onClick = onClick,
-        modifier = Modifier.scale(scale).onFocusChanged { focused = it.isFocused },
-        colors = androidx.tv.material3.ClickableSurfaceDefaults.colors(
-            containerColor = if (primary) Wine else Panel,
-            focusedContainerColor = Color(0xFFB02A50)
-        ),
-        shape = androidx.tv.material3.ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp))
+    Box(
+        Modifier.scale(scale)
+            .onFocusChanged { focused = it.isFocused }
+            .background(if (focused) Color(0xFFB02A50) else if (primary) Wine else Panel, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .focusable()
+            .padding(horizontal = 22.dp, vertical = 14.dp)
     ) {
-        Box(Modifier.padding(horizontal = 22.dp, vertical = 14.dp)) {
-            Text(label, color = Silver, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        }
+        Text(label, color = Silver, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
