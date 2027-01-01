@@ -5,17 +5,24 @@ import android.os.Handler
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -30,6 +37,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import androidx.compose.ui.platform.LocalContext
 
 private val Ink = Color(0xFF08090D)
 private val Panel = Color(0xFF17151B)
@@ -40,6 +48,28 @@ private val executor = Executors.newSingleThreadExecutor()
 private val mainHandler = Handler(Looper.getMainLooper())
 
 data class StremioAddon(val name: String, val url: String, val id: String)
+private data class ShelfItem(val title: String, val subtitle: String, val colors: List<Color>, val symbol: String)
+
+private val demoShelves = listOf(
+    "أكمل المشاهدة" to listOf(
+        ShelfItem("الفصل الأخير", "دراما • 2026", listOf(Color(0xFF54233A), Color(0xFF17121D)), "01"),
+        ShelfItem("ما وراء الليل", "غموض • 2025", listOf(Color(0xFF183A48), Color(0xFF10151E)), "02"),
+        ShelfItem("خط العودة", "أكشن • 2026", listOf(Color(0xFF69412C), Color(0xFF1B1516)), "03"),
+        ShelfItem("المدينة", "تشويق • 2025", listOf(Color(0xFF35365A), Color(0xFF12131D)), "04")
+    ),
+    "مختارات مَشهد" to listOf(
+        ShelfItem("رحلة بعيدة", "مغامرة • فيلم", listOf(Color(0xFF38616A), Color(0xFF151B23)), "05"),
+        ShelfItem("ظلّ القمر", "خيال • فيلم", listOf(Color(0xFF4D315F), Color(0xFF17121F)), "06"),
+        ShelfItem("آخر محطة", "دراما • مسلسل", listOf(Color(0xFF72513A), Color(0xFF21191B)), "07"),
+        ShelfItem("نبض", "إثارة • مسلسل", listOf(Color(0xFF7A2942), Color(0xFF1D121B)), "08")
+    ),
+    "الأكثر مشاهدة" to listOf(
+        ShelfItem("المواجهة", "أكشن • فيلم", listOf(Color(0xFF653A2B), Color(0xFF17151A)), "09"),
+        ShelfItem("المنعطف", "تشويق • مسلسل", listOf(Color(0xFF314C60), Color(0xFF111820)), "10"),
+        ShelfItem("أرض بعيدة", "مغامرة • فيلم", listOf(Color(0xFF58603A), Color(0xFF171B16)), "11"),
+        ShelfItem("ليلة صفر", "غموض • مسلسل", listOf(Color(0xFF493A65), Color(0xFF14131D)), "12")
+    )
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,9 +81,11 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MashhadHome() {
     var selected by remember { mutableStateOf("الرئيسية") }
+    var expanded by remember { mutableStateOf(false) }
+    var selectedWork by remember { mutableStateOf<ShelfItem?>(null) }
     val tabs = listOf("الرئيسية", "الأفلام", "المسلسلات", "بحث", "الإضافات")
     val installed = remember { mutableStateListOf<StremioAddon>() }
-    val prefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("mashhad_addons", 0)
+    val prefs = LocalContext.current.getSharedPreferences("mashhad_addons", 0)
 
     LaunchedEffect(Unit) {
         try {
@@ -67,156 +99,242 @@ private fun MashhadHome() {
 
     Row(Modifier.fillMaxSize().background(Ink)) {
         Column(
-            Modifier.width(210.dp).fillMaxHeight()
-                .background(Brush.verticalGradient(listOf(Color(0xFF171018), Ink)))
-                .padding(start = 24.dp, end = 16.dp, top = 34.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            Modifier.width(if (expanded) 196.dp else 82.dp).fillMaxHeight()
+                .background(Brush.verticalGradient(listOf(Color(0xFF17131A), Color(0xFF0C0B10))))
+                .padding(horizontal = if (expanded) 16.dp else 10.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(13.dp),
+            horizontalAlignment = if (expanded) Alignment.Start else Alignment.CenterHorizontally
         ) {
-            Text("مَشهد", color = Silver, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text("عالمك… على مزاجك", color = Muted, fontSize = 11.sp)
-            Spacer(Modifier.height(24.dp))
-            tabs.forEach { tab -> NavItem(tab, selected == tab) { selected = tab } }
+            Text("مَشهد", color = Silver, fontSize = if (expanded) 27.sp else 18.sp, fontWeight = FontWeight.Bold)
+            Text(if (expanded) "سينما بيتك" else "●", color = Color(0xFFD28AA1), fontSize = 10.sp)
+            Spacer(Modifier.height(22.dp))
+            tabs.forEachIndexed { index, tab ->
+                SideNavItem(tab, listOf("⌂", "▣", "▤", "⌕", "＋")[index], selected == tab, expanded) {
+                    selected = tab
+                    selectedWork = null
+                }
+            }
             Spacer(Modifier.weight(1f))
-            Text("نسخة تجريبية", color = Muted, fontSize = 11.sp)
+            SideNavItem("القائمة", "☰", false, expanded) { expanded = !expanded }
+            if (expanded) Text("M A S H H A D", color = Color(0xFF655B63), fontSize = 9.sp)
         }
-        Column(
-            Modifier.fillMaxSize().padding(start = 28.dp, end = 36.dp, top = 28.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp)
-        ) {
-            if (selected == "الإضافات") {
-                Text("إضافات Stremio", color = Silver, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                Text("أدخل رابط Manifest لإضافة Stremio. سيتم التحقق منه وحفظه على الجهاز.", color = Muted, fontSize = 15.sp)
-                AddonEntry { addon ->
-                    if (installed.none { it.url == addon.url }) installed.add(addon)
-                    val array = JSONArray()
-                    installed.forEach { a -> array.put(JSONObject().put("name", a.name).put("url", a.url).put("id", a.id)) }
-                    prefs.edit().putString("items", array.toString()).apply()
-                }
-                if (installed.isNotEmpty()) {
-                    Text("الإضافات المثبّتة (" + installed.size + ")", color = Silver, fontSize = 19.sp)
-                    installed.forEach { addon ->
-                        Row(
-                            Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(addon.name, color = Silver, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                Text(addon.url, color = Muted, fontSize = 10.sp)
-                            }
-                            ActionTile("حذف", false) {
-                                installed.remove(addon)
-                                val array = JSONArray()
-                                installed.forEach { a -> array.put(JSONObject().put("name", a.name).put("url", a.url).put("id", a.id)) }
-                                prefs.edit().putString("items", array.toString()).apply()
-                            }
-                        }
-                    }
-                } else Text("لا توجد إضافات مثبتة حتى الآن.", color = Muted, fontSize = 13.sp)
-            } else {
-                HeroPanel()
-                Text(
-                    when (selected) {
-                        "الأفلام" -> "اكتشف الأفلام"
-                        "المسلسلات" -> "اكتشف المسلسلات"
-                        "بحث" -> "ابحث عن عملك القادم"
-                        else -> "ابدأ رحلتك"
-                    },
-                    color = Silver, fontSize = 23.sp, fontWeight = FontWeight.SemiBold
-                )
-                Text("أضف إضافات Stremio لعرض مكتبتك ومصادرك هنا.", color = Muted, fontSize = 15.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ActionTile("إدارة الإضافات", true) { selected = "الإضافات" }
-                    ActionTile("استكشاف", false) { selected = "الأفلام" }
-                }
+
+        Box(Modifier.fillMaxSize()) {
+            if (selectedWork != null) {
+                DetailScreen(selectedWork!!, onBack = { selectedWork = null })
+            } else when (selected) {
+                "الإضافات" -> AddonsScreen(installed, prefs)
+                "بحث" -> SearchScreen()
+                else -> HomeBrowse(selected, onSelect = { selectedWork = it })
             }
         }
     }
 }
 
 @Composable
-private fun HeroPanel() {
-    Box(
-        Modifier.fillMaxWidth().height(260.dp)
-            .background(Brush.horizontalGradient(listOf(Color(0xFF35101F), Color(0xFF170E16), Color(0xFF101015))), RoundedCornerShape(22.dp))
-            .border(1.dp, Color(0xFF512235), RoundedCornerShape(22.dp)).padding(30.dp),
-        contentAlignment = Alignment.CenterStart
+private fun SideNavItem(label: String, icon: String, active: Boolean, expanded: Boolean, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (focused) 1.07f else 1f, label = "sideFocus")
+    Row(
+        Modifier.fillMaxWidth().scale(scale).onFocusChanged { focused = it.isFocused }
+            .clip(RoundedCornerShape(13.dp))
+            .background(if (active) Color(0xFF542037) else if (focused) Color(0xFF30242D) else Color.Transparent)
+            .border(if (focused) 2.dp else 0.dp, if (focused) Color(0xFFD28AA1) else Color.Transparent, RoundedCornerShape(13.dp))
+            .clickable(onClick = onClick).focusable().padding(horizontal = 13.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(13.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("M A S H H A D", color = Color(0xFFD48AA1), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text("ليلتك تبدأ هنا", color = Silver, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-            Text("أفلامك ومسلسلاتك في تجربة واحدة.", color = Muted, fontSize = 16.sp)
+        Text(icon, color = if (active) Silver else Muted, fontSize = 20.sp)
+        AnimatedVisibility(expanded) { Text(label, color = if (active) Silver else Muted, fontSize = 14.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal) }
+    }
+}
+
+@Composable
+private fun HomeBrowse(section: String, onSelect: (ShelfItem) -> Unit) {
+    val scroll = rememberScrollState()
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(start = 34.dp, end = 34.dp, top = 24.dp, bottom = 36.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(when (section) { "الأفلام" -> "الأفلام"; "المسلسلات" -> "المسلسلات"; else -> "شاهد شيئًا يستحق وقتك" }, color = Silver, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text("اكتشف عالمًا جديدًا في كل مرة", color = Muted, fontSize = 12.sp)
+            }
+            Text("مَشهد  /  MASHHAD", color = Color(0xFFD5A2B2), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(20.dp))
+        HeroFeature(onClick = { onSelect(ShelfItem("اختيار الليلة", "مختارات مَشهد", listOf(Color(0xFF62233E), Color(0xFF11121A)), "★")) })
+        Spacer(Modifier.height(28.dp))
+        val shelves = when (section) {
+            "الأفلام" -> listOf(demoShelves[1], demoShelves[2])
+            "المسلسلات" -> listOf(demoShelves[0], demoShelves[2])
+            else -> demoShelves
+        }
+        shelves.forEach { (title, items) ->
+            Text(title, color = Silver, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(13.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(end = 12.dp)) {
+                items(items) { item -> PosterCard(item) { onSelect(item) } }
+            }
+            Spacer(Modifier.height(26.dp))
+        }
+        Text("أضف إضافات Stremio لعرض الكتالوجات والمحتوى الحقيقي هنا.", color = Muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun HeroFeature(onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (focused) 1.015f else 1f, label = "heroFocus")
+    Box(
+        Modifier.fillMaxWidth().height(285.dp).scale(scale).onFocusChanged { focused = it.isFocused }
+            .clip(RoundedCornerShape(22.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF62263F), Color(0xFF291725), Color(0xFF10131A))))
+            .border(if (focused) 3.dp else 1.dp, if (focused) Color(0xFFE0A1B5) else Color(0xFF49303C), RoundedCornerShape(22.dp))
+            .clickable(onClick = onClick).focusable()
+    ) {
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xEE0A0A0F), Color(0x99200F1A), Color(0x22100F16)))))
+        Column(Modifier.align(Alignment.CenterStart).padding(start = 30.dp, end = 28.dp).widthIn(max = 470.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("مَشهد ORIGINAL", color = Color(0xFFE0A1B5), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("ليلتك… لها حكاية", color = Silver, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
+            Text("واجهة سينمائية تجمع أفلامك ومسلسلاتك في مكان واحد.", color = Color(0xFFD0C6CC), fontSize = 14.sp)
+            Spacer(Modifier.height(5.dp))
+            Text("استكشف الآن   ›", color = Silver, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(Wine).padding(horizontal = 18.dp, vertical = 11.dp))
+        }
+        Box(Modifier.align(Alignment.CenterEnd).padding(end = 48.dp).size(width = 150.dp, height = 210.dp)
+            .clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(listOf(Color(0xFFB14D70), Color(0xFF34182D), Color(0xFF11131A)))),
+            contentAlignment = Alignment.Center) {
+            Text("مَ", color = Color(0x55FFFFFF), fontSize = 92.sp, fontWeight = FontWeight.Black)
         }
     }
 }
 
 @Composable
-private fun NavItem(label: String, active: Boolean, onClick: () -> Unit) {
+private fun PosterCard(item: ShelfItem, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (focused) 1.04f else 1f, label = "navScale")
-    Box(
-        Modifier.fillMaxWidth().scale(scale).onFocusChanged { focused = it.isFocused }
-            .background(if (active) Color(0xFF421526) else if (focused) Color(0xFF29232A) else Color.Transparent, RoundedCornerShape(12.dp))
-            .border(if (focused) 2.dp else 0.dp, if (focused) Color(0xFFD28AA1) else Color.Transparent, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick).focusable().padding(horizontal = 14.dp, vertical = 13.dp)
-    ) { Text(label, color = if (active) Silver else Muted, fontSize = 15.sp) }
+    val scale by animateFloatAsState(if (focused) 1.08f else 1f, label = "posterFocus")
+    Column(Modifier.width(156.dp).scale(scale).onFocusChanged { focused = it.isFocused }) {
+        Box(
+            Modifier.fillMaxWidth().height(202.dp).clip(RoundedCornerShape(13.dp))
+                .background(Brush.verticalGradient(item.colors))
+                .border(if (focused) 3.dp else 1.dp, if (focused) Color(0xFFE4A4B9) else Color(0xFF40323A), RoundedCornerShape(13.dp))
+                .clickable(onClick = onClick).focusable(),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(item.symbol, color = Color(0x55FFFFFF), fontSize = 58.sp, fontWeight = FontWeight.Black)
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(72.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xDD09090D)))))
+            Text("مَشهد", Modifier.align(Alignment.BottomStart).padding(12.dp), color = Silver, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(item.title, color = Silver, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(item.subtitle, color = Muted, fontSize = 10.sp, maxLines = 1)
+    }
 }
 
 @Composable
-private fun ActionTile(label: String, primary: Boolean, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (focused) 1.05f else 1f, label = "tileScale")
-    Box(
-        Modifier.scale(scale).onFocusChanged { focused = it.isFocused }
-            .background(if (focused) Color(0xFFB02A50) else if (primary) Wine else Panel, RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick).focusable().padding(horizontal = 22.dp, vertical = 14.dp)
-    ) { Text(label, color = Silver, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+private fun DetailScreen(item: ShelfItem, onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(34.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Text("‹  رجوع", color = Color(0xFFD7A0B2), fontSize = 15.sp, modifier = Modifier.clickable(onClick = onBack).focusable())
+        Box(Modifier.fillMaxWidth().height(255.dp).clip(RoundedCornerShape(20.dp)).background(Brush.horizontalGradient(item.colors))) {
+            Column(Modifier.align(Alignment.CenterStart).padding(28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("مَشهد", color = Color(0xFFE0A1B5), fontSize = 12.sp)
+                Text(item.title, color = Silver, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                Text(item.subtitle, color = Muted, fontSize = 14.sp)
+                Text("تفاصيل العمل ومصادر المشاهدة ستظهر بعد ربط كتالوج الإضافات.", color = Silver, fontSize = 13.sp)
+            }
+        }
+        Text("عن العمل", color = Silver, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("هذه بطاقة عرض تجريبية لتصميم صفحة التفاصيل. المحتوى المعروض الآن تجريبي وليس بيانات من إضافة.", color = Muted, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun SearchScreen() {
+    var query by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().padding(36.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Text("ابحث في مَشهد", color = Silver, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        BasicTextField(query, { query = it }, Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(18.dp),
+            textStyle = TextStyle(color = Silver, fontSize = 18.sp), singleLine = true,
+            decorationBox = { inner -> Box { if (query.isEmpty()) Text("اسم فيلم أو مسلسل…", color = Muted); inner() } })
+        Text("البحث في كتالوجات الإضافات يتطلب ربط موارد catalog.", color = Muted, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun AddonsScreen(installed: MutableList<StremioAddon>, prefs: android.content.SharedPreferences) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(34.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("إضافات Stremio", color = Silver, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+        Text("أضف رابط Manifest لإضافة متوافقة. يتم التحقق من بياناتها وحفظها على الجهاز.", color = Muted, fontSize = 13.sp)
+        AddonEntry { addon ->
+            if (installed.none { it.url == addon.url }) installed.add(addon)
+            saveAddons(installed, prefs)
+        }
+        Text("الإضافات المثبّتة  •  ${installed.size}", color = Silver, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        if (installed.isEmpty()) Text("لا توجد إضافات مثبتة حتى الآن.", color = Muted, fontSize = 13.sp)
+        installed.toList().forEach { addon ->
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Panel).padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(addon.name, color = Silver, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(addon.url, color = Muted, fontSize = 10.sp, maxLines = 1)
+                }
+                SmallAction("حذف") {
+                    installed.remove(addon)
+                    saveAddons(installed, prefs)
+                }
+            }
+        }
+        Text("ملاحظة: تثبيت Manifest وحفظه يعملان؛ جلب الكتالوجات ومصادر التشغيل ما زال يحتاج تنفيذًا.", color = Color(0xFFD39AAE), fontSize = 11.sp)
+    }
+}
+
+private fun saveAddons(installed: List<StremioAddon>, prefs: android.content.SharedPreferences) {
+    val array = JSONArray()
+    installed.forEach { a -> array.put(JSONObject().put("name", a.name).put("url", a.url).put("id", a.id)) }
+    prefs.edit().putString("items", array.toString()).apply()
 }
 
 @Composable
 private fun AddonEntry(onInstalled: (StremioAddon) -> Unit) {
     var url by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf("الصق رابط Manifest ثم اختر إضافة رابط.") }
+    var message by remember { mutableStateOf("الصق رابط Manifest ثم اختر تثبيت.") }
     var busy by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        BasicTextField(
-            value = url, onValueChange = { url = it },
-            modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp))
-                .border(1.dp, Color(0xFF51414A), RoundedCornerShape(10.dp)).padding(16.dp).focusable(),
-            textStyle = TextStyle(color = Silver, fontSize = 15.sp),
-            singleLine = true,
-            decorationBox = { inner ->
-                Box {
-                    if (url.isEmpty()) Text("https://example.com/manifest.json", color = Muted, fontSize = 14.sp)
-                    inner()
-                }
-            }
-        )
-        ActionTile(if (busy) "جارٍ التحقق…" else "إضافة رابط", true) {
+        BasicTextField(url, { url = it }, Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp))
+            .border(1.dp, Color(0xFF51414A), RoundedCornerShape(10.dp)).padding(16.dp),
+            textStyle = TextStyle(color = Silver, fontSize = 15.sp), singleLine = true,
+            decorationBox = { inner -> Box { if (url.isEmpty()) Text("https://example.com/manifest.json", color = Muted); inner() } })
+        SmallAction(if (busy) "جارٍ التحقق…" else "تثبيت الإضافة") {
             if (!busy) {
                 val candidate = url.trim()
-                if (!(candidate.startsWith("https://") || candidate.startsWith("http://"))) {
-                    message = "الرابط غير صحيح. تأكد أنه يبدأ بـ https:// أو http://"
-                } else {
+                if (!(candidate.startsWith("https://") || candidate.startsWith("http://"))) message = "الرابط غير صحيح."
+                else {
                     busy = true
-                    message = "جارٍ الاتصال بالإضافة والتحقق من Manifest…"
+                    message = "جارٍ التحقق من Manifest…"
                     executor.execute {
                         val result = validateAddon(candidate)
                         mainHandler.post {
                             busy = false
                             result.onSuccess { addon ->
                                 onInstalled(addon)
-                                message = "تم تثبيت " + addon.name + " بنجاح."
+                                message = "تم تثبيت ${addon.name} بنجاح."
                                 url = ""
-                            }.onFailure { error ->
-                                message = error.message ?: "تعذر تثبيت الإضافة. تحقق من الرابط والاتصال."
-                            }
+                            }.onFailure { message = it.message ?: "تعذر تثبيت الإضافة." }
                         }
                     }
                 }
             }
         }
-        Text(message, color = Muted, fontSize = 13.sp)
+        Text(message, color = Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun SmallAction(label: String, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Box(Modifier.onFocusChanged { focused = it.isFocused }.clip(RoundedCornerShape(10.dp))
+        .background(if (focused) Color(0xFFB02A50) else Wine).clickable(onClick = onClick).focusable()
+        .padding(horizontal = 19.dp, vertical = 12.dp)) {
+        Text(label, color = Silver, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -231,24 +349,16 @@ private fun validateAddon(rawUrl: String): Result<StremioAddon> {
         }
         try {
             val code = connection.responseCode
-            if (code !in 200..299) throw Exception("الخادم رجّع خطأ HTTP " + code + ". راجع رابط الإضافة.")
+            if (code !in 200..299) throw Exception("الخادم رجّع خطأ HTTP $code.")
             val body = connection.inputStream.bufferedReader().use { it.readText() }
             if (body.length > 1024 * 1024) throw Exception("ملف Manifest أكبر من الحجم المسموح.")
             val manifest = JSONObject(body)
             val id = manifest.optString("id").trim()
             val name = manifest.optString("name").trim()
             val version = manifest.optString("version").trim()
-            if (id.isEmpty() || name.isEmpty() || version.isEmpty()) {
-                throw Exception("الملف ليس Manifest صالحًا: تأكد من وجود id وname وversion.")
-            }
-            if (!manifest.has("resources") || !manifest.has("types")) {
-                throw Exception("Manifest غير مكتمل: حقلا resources وtypes مطلوبان.")
-            }
+            if (id.isEmpty() || name.isEmpty() || version.isEmpty()) throw Exception("Manifest غير صالح: الحقول id وname وversion مطلوبة.")
+            if (!manifest.has("resources") || !manifest.has("types")) throw Exception("Manifest غير مكتمل: resources وtypes مطلوبان.")
             Result.success(StremioAddon(name, rawUrl, id))
-        } finally {
-            connection.disconnect()
-        }
-    } catch (e: Exception) {
-        Result.failure(Exception(e.message ?: "فشل الاتصال بالإضافة."))
-    }
+        } finally { connection.disconnect() }
+    } catch (e: Exception) { Result.failure(Exception(e.message ?: "فشل الاتصال بالإضافة.")) }
 }
