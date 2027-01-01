@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusGroup
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -174,7 +175,7 @@ private fun HomeBrowse(section: String, focusedWork: ShelfItem?, onFocus: (Shelf
             Column(Modifier.padding(horizontal = 48.dp)) {
                 Text(title, color = Silver, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) {
+                LazyRow(modifier = Modifier.focusGroup(), horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp)) {
                     items(shelfItems) { item -> PosterCard(item, onFocus = { onFocus(item) }) { onSelect(item) } }
                 }
                 Spacer(Modifier.height(18.dp))
@@ -209,11 +210,12 @@ private fun HeroFeature(item: ShelfItem?, onClick: () -> Unit) {
 private fun PosterCard(item: ShelfItem, onFocus: () -> Unit, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) 1.08f else 1f, label = "posterFocus")
-    Column(Modifier.width(156.dp).scale(scale).onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }) {
+    Column(Modifier.width(156.dp).scale(scale)) {
         Box(
             Modifier.fillMaxWidth().height(202.dp).clip(RoundedCornerShape(13.dp))
                 .background(Brush.verticalGradient(item.colors))
                 .border(if (focused) 3.dp else 1.dp, if (focused) Color(0xFFE4A4B9) else Color(0xFF40323A), RoundedCornerShape(13.dp))
+                .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }
                 .clickable(onClick = onClick).focusable(),
             contentAlignment = Alignment.Center
         ) {
