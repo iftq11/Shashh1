@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -39,6 +40,11 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 
 private val Ink = Color(0xFF08090D)
 private val Panel = Color(0xFF17151B)
@@ -84,6 +90,8 @@ private fun MashhadHome() {
     var selected by remember { mutableStateOf("الرئيسية") }
     var expanded by remember { mutableStateOf(false) }
     var selectedWork by remember { mutableStateOf<ShelfItem?>(null) }
+    var focusedWork by remember { mutableStateOf<ShelfItem?>(null) }
+    BackHandler { when { selectedWork != null -> selectedWork = null; expanded -> expanded = false; selected != "الرئيسية" -> selected = "الرئيسية"; else -> Unit } }
     val tabs = listOf("الرئيسية", "الأفلام", "المسلسلات", "بحث", "الإضافات")
     val installed = remember { mutableStateListOf<StremioAddon>() }
     val prefs = LocalContext.current.getSharedPreferences("mashhad_addons", 0)
@@ -98,35 +106,32 @@ private fun MashhadHome() {
         } catch (_: Exception) { }
     }
 
-    Row(Modifier.fillMaxSize().background(Ink)) {
-        Column(
-            Modifier.width(if (expanded) 196.dp else 82.dp).fillMaxHeight()
-                .background(Brush.verticalGradient(listOf(Color(0xFF17131A), Color(0xFF0C0B10))))
-                .padding(horizontal = if (expanded) 16.dp else 10.dp, vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(13.dp),
-            horizontalAlignment = if (expanded) Alignment.Start else Alignment.CenterHorizontally
-        ) {
-            Text("مَشهد", color = Silver, fontSize = if (expanded) 27.sp else 18.sp, fontWeight = FontWeight.Bold)
-            Text(if (expanded) "سينما بيتك" else "●", color = Color(0xFFD28AA1), fontSize = 10.sp)
-            Spacer(Modifier.height(22.dp))
-            tabs.forEachIndexed { index, tab ->
-                SideNavItem(tab, listOf("⌂", "▣", "▤", "⌕", "＋")[index], selected == tab, expanded) {
-                    selected = tab
-                    selectedWork = null
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            SideNavItem("القائمة", "☰", false, expanded) { expanded = !expanded }
-            if (expanded) Text("M A S H H A D", color = Color(0xFF655B63), fontSize = 9.sp)
-        }
-
-        Box(Modifier.fillMaxSize()) {
-            if (selectedWork != null) {
-                DetailScreen(selectedWork!!, onBack = { selectedWork = null })
-            } else when (selected) {
+    Box(Modifier.fillMaxSize().background(Ink)) {
+        Box(Modifier.fillMaxSize().onPreviewKeyEvent { event ->
+            if (event.type == KeyEventType.KeyDown) when (event.key) {
+                Key.DirectionLeft -> { if (!expanded) expanded = true; true }
+                Key.DirectionRight -> { if (expanded) expanded = false; false }
+                else -> false
+            } else false
+        }) {
+            if (selectedWork != null) DetailScreen(selectedWork!!, onBack = { selectedWork = null })
+            else when (selected) {
                 "الإضافات" -> AddonsScreen(installed, prefs)
                 "بحث" -> SearchScreen()
-                else -> HomeBrowse(selected, onSelect = { selectedWork = it })
+                else -> HomeBrowse(selected, focusedWork, onFocus = { focusedWork = it }, onSelect = { selectedWork = it })
+            }
+        }
+        if (expanded) {
+            Row(Modifier.fillMaxSize()) {
+                Column(Modifier.width(224.dp).fillMaxHeight().background(Brush.verticalGradient(listOf(Color(0xF51B151E), Color(0xF50A090E)))).padding(horizontal = 18.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(13.dp), horizontalAlignment = Alignment.Start) {
+                    Text("مَشهد", color = Silver, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                    Text("سينما بيتك", color = Color(0xFFD28AA1), fontSize = 10.sp)
+                    Spacer(Modifier.height(22.dp))
+                    tabs.forEachIndexed { index, tab -> SideNavItem(tab, listOf("⌂", "▣", "▤", "⌕", "＋")[index], selected == tab, true) { selected = tab; selectedWork = null; expanded = false } }
+                    Spacer(Modifier.weight(1f))
+                    Text("M A S H H A D", color = Color(0xFF655B63), fontSize = 9.sp)
+                }
+                Spacer(Modifier.fillMaxSize().clickable { expanded = false })
             }
         }
     }
