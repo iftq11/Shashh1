@@ -108,31 +108,40 @@ private fun MashhadHome() {
     }
 
     Box(Modifier.fillMaxSize().background(Ink)) {
-        Box(Modifier.fillMaxSize().onPreviewKeyEvent { event ->
-            if (event.type == KeyEventType.KeyDown) when (event.key) {
-                Key.DirectionLeft -> { if (!expanded) expanded = true; true }
-                Key.DirectionRight -> { if (expanded) expanded = false; false }
-                else -> false
-            } else false
-        }) {
+        Box(Modifier.fillMaxSize()) {
             if (selectedWork != null) DetailScreen(selectedWork!!, onBack = { selectedWork = null })
             else when (selected) {
                 "الإضافات" -> AddonsScreen(installed, prefs)
                 "بحث" -> SearchScreen()
+                "الإعدادات" -> SettingsScreen()
                 else -> HomeBrowse(selected, focusedWork, onFocus = { focusedWork = it }, onSelect = { selectedWork = it })
+            }
+        }
+        if (!expanded) {
+            Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).size(width = 44.dp, height = 66.dp)
+                .clip(RoundedCornerShape(14.dp)).background(Color(0xDD21141D))
+                .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionRight) { expanded = true; true } else false
+                }.clickable { expanded = true }.focusable(), contentAlignment = Alignment.Center) {
+                Text("م", color = Color(0xFFE0A1B5), fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
         if (expanded) {
             Row(Modifier.fillMaxSize()) {
-                Column(Modifier.width(224.dp).fillMaxHeight().background(Brush.verticalGradient(listOf(Color(0xF51B151E), Color(0xF50A090E)))).padding(horizontal = 18.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(13.dp), horizontalAlignment = Alignment.Start) {
-                    Text("مَشهد", color = Silver, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f).fillMaxHeight().clickable { expanded = false })
+                Column(Modifier.width(236.dp).fillMaxHeight().background(Brush.verticalGradient(listOf(Color(0xF51B151E), Color(0xF50A090E))))
+                    .padding(horizontal = 18.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(13.dp), horizontalAlignment = Alignment.Start) {
+                    Text("م", color = Color(0xFFE0A1B5), fontSize = 38.sp, fontWeight = FontWeight.Black)
+                    Text("مَشهد", color = Silver, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Text("سينما بيتك", color = Color(0xFFD28AA1), fontSize = 10.sp)
-                    Spacer(Modifier.height(22.dp))
-                    tabs.forEachIndexed { index, tab -> SideNavItem(tab, listOf("⌂", "▣", "▤", "⌕", "＋")[index], selected == tab, true) { selected = tab; selectedWork = null; expanded = false } }
+                    Spacer(Modifier.height(18.dp))
+                    tabs.forEachIndexed { index, tab ->
+                        SideNavItem(tab, listOf("⌂", "▣", "▤", "⌕", "＋")[index], selected == tab, true) { selected = tab; selectedWork = null; expanded = false }
+                    }
+                    SideNavItem("الإعدادات", "⚙", selected == "الإعدادات", true) { selected = "الإعدادات"; selectedWork = null; expanded = false }
                     Spacer(Modifier.weight(1f))
                     Text("M A S H H A D", color = Color(0xFF655B63), fontSize = 9.sp)
                 }
-                Spacer(Modifier.fillMaxSize().clickable { expanded = false })
             }
         }
     }
@@ -248,6 +257,16 @@ private fun DetailScreen(item: ShelfItem, onBack: () -> Unit) {
             Text("عن العمل", color = Silver, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text("تفاصيل هذا العمل ستظهر هنا عند ربط كتالوجات الإضافات.", color = Muted, fontSize = 13.sp)
         }
+    }
+}
+
+@Composable
+private fun SettingsScreen() {
+    Column(Modifier.fillMaxSize().padding(42.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Text("الإعدادات", color = Silver, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Text("إعدادات مَشهد", color = Color(0xFFD28AA1), fontSize = 16.sp)
+        Text("سيتم إضافة خيارات الصورة والصوت والترجمة والتحكم لاحقًا.", color = Muted, fontSize = 14.sp)
+        Text("مَشهد • إصدار تجريبي", color = Muted, fontSize = 12.sp)
     }
 }
 
