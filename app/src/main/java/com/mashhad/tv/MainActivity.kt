@@ -56,6 +56,7 @@ private val executor = Executors.newSingleThreadExecutor()
 private val mainHandler = Handler(Looper.getMainLooper())
 
 data class StremioAddon(val name: String, val url: String, val id: String)
+private data class CatalogTitle(val title: String, val type: String, val poster: String, val id: String)
 private data class ShelfItem(val title: String, val subtitle: String, val colors: List<Color>, val symbol: String)
 
 private val demoShelves = listOf(
@@ -95,6 +96,8 @@ private fun MashhadHome() {
     BackHandler { when { selectedWork != null -> selectedWork = null; expanded -> expanded = false; selected != "الرئيسية" -> selected = "الرئيسية"; else -> Unit } }
     val tabs = listOf("الرئيسية", "الأفلام", "المسلسلات", "بحث", "الإضافات")
     val installed = remember { mutableStateListOf<StremioAddon>() }
+    val catalogTitles = remember { mutableStateListOf<CatalogTitle>() }
+    var catalogMessage by remember { mutableStateOf("لم يتم تحميل كتالوج بعد.") }
     val prefs = LocalContext.current.getSharedPreferences("mashhad_addons", 0)
 
     LaunchedEffect(Unit) {
@@ -111,7 +114,7 @@ private fun MashhadHome() {
         Box(Modifier.fillMaxSize()) {
             if (selectedWork != null) DetailScreen(selectedWork!!, onBack = { selectedWork = null })
             else when (selected) {
-                "الإضافات" -> AddonsScreen(installed, prefs)
+                "الإضافات" -> AddonsScreen(installed, prefs, catalogTitles, catalogMessage) { addon ->\n                    catalogMessage = "جارٍ تحميل كتالوجات ${addon.name}…"\n                    executor.execute {\n                        val result = fetchAddonCatalogs(addon)\n                        mainHandler.post {\n                            result.onSuccess { rows -> catalogTitles.clear(); catalogTitles.addAll(rows); catalogMessage = "تم تحميل ${rows.size} عمل من ${addon.name}." }\n                                .onFailure { catalogMessage = it.message ?: "تعذر تحميل الكتالوج." }\n                        }\n                    }\n                }
                 "بحث" -> SearchScreen()
                 "الإعدادات" -> SettingsScreen()
                 else -> HomeBrowse(selected, focusedWork, onFocus = { focusedWork = it }, onSelect = { selectedWork = it })
@@ -283,11 +286,11 @@ private fun SearchScreen() {
 }
 
 @Composable
-private fun AddonsScreen(installed: MutableList<StremioAddon>, prefs: android.content.SharedPreferences) {
+private fun AddonsScreen(installed: MutableList<StremioAddon>, prefs: android.content.SharedPreferences, catalogTitles: List<CatalogTitle>, catalogMessage: String, onLoadCatalog: (StremioAddon) -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(34.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("إضافات Stremio", color = Silver, fontSize = 27.sp, fontWeight = FontWeight.Bold)
         Text("أضف رابط Manifest لإضافة متوافقة. يتم التحقق من بياناتها وحفظها على الجهاز.", color = Muted, fontSize = 13.sp)
-        AddonEntry { addon ->
+        SmallAction("تجربة كتالوجات Cinemeta") {\n            val demo = StremioAddon("Cinemeta", "https://v3-cinemeta.strem.io/manifest.json", "com.linvo.cinemeta")\n            if (installed.none { it.url == demo.url }) { installed.add(demo); saveAddons(installed, prefs) }\n            onLoadCatalog(demo)\n        }\n        AddonEntry { addon ->
             if (installed.none { it.url == addon.url }) installed.add(addon)
             saveAddons(installed, prefs)
         }
@@ -305,7 +308,7 @@ private fun AddonsScreen(installed: MutableList<StremioAddon>, prefs: android.co
                 }
             }
         }
-        Text("ملاحظة: تثبيت Manifest وحفظه يعملان؛ جلب الكتالوجات ومصادر التشغيل ما زال يحتاج تنفيذًا.", color = Color(0xFFD39AAE), fontSize = 11.sp)
+        Text(catalogMessage, color = Color(0xFFD39AAE), fontSize = 12.sp)\n        if (catalogTitles.isNotEmpty()) {\n            Text("نتائج الكتالوج", color = Silver, fontSize = 19.sp, fontWeight = FontWeight.Bold)\n            catalogTitles.forEach { row ->\n                Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(9.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {\n                    Column(Modifier.weight(1f)) { Text(row.title, color = Silver, fontSize = 13.sp, fontWeight = FontWeight.SemiBold); Text(row.type + " • " + row.id, color = Muted, fontSize = 10.sp) }\n                }\n            }\n        }
     }
 }
 
@@ -358,6 +361,41 @@ private fun SmallAction(label: String, onClick: () -> Unit) {
         .padding(horizontal = 19.dp, vertical = 12.dp)) {
         Text(label, color = Silver, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
+}
+
+private fun fetchAddonCatalogs(addon: StremioAddon): Result<List<CatalogTitle>> {
+    return try {
+        val manifestConnection = (URL(addon.url).openConnection() as HttpURLConnection).apply { connectTimeout = 12000; readTimeout = 12000 }
+        val manifest = try { JSONObject(manifestConnection.inputStream.bufferedReader().use { it.readText() }) } finally { manifestConnection.disconnect() }
+        val catalogs = manifest.optJSONArray("catalogs") ?: JSONArray()
+        if (catalogs.length() == 0) throw Exception("الإضافة لا تعرّف أي كتالوج في Manifest.")
+        val base = addon.url.substringBefore('?').removeSuffix("/manifest.json").removeSuffix("/")
+        val output = mutableListOf<CatalogTitle>()
+        for (i in 0 until minOf(catalogs.length(), 4)) {
+            val catalog = catalogs.optJSONObject(i) ?: continue
+            val type = catalog.optString("type")
+            val id = catalog.optString("id")
+            if (type.isBlank() || id.isBlank()) continue
+            val endpoint = URL("$base/catalog/$type/$id.json")
+            val connection = endpoint.openConnection() as HttpURLConnection
+            connection.connectTimeout = 12000; connection.readTimeout = 12000
+            try {
+                val response = connection.responseCode
+                if (response !in 200..299) continue
+                val root = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                val metas = root.optJSONArray("metas") ?: JSONArray()
+                for (j in 0 until metas.length()) {
+                    val meta = metas.optJSONObject(j) ?: continue
+                    val title = meta.optString("name").ifBlank { meta.optString("title") }
+                    if (title.isNotBlank()) output.add(CatalogTitle(title, meta.optString("type", type), meta.optString("poster"), meta.optString("id")))
+                    if (output.size >= 32) break
+                }
+            } finally { connection.disconnect() }
+            if (output.size >= 32) break
+        }
+        if (output.isEmpty()) throw Exception("تم الاتصال بالإضافة لكن لم تُرجع أي نتائج كتالوج.")
+        Result.success(output)
+    } catch (e: Exception) { Result.failure(Exception(e.message ?: "تعذر جلب كتالوج الإضافة.")) }
 }
 
 private fun validateAddon(rawUrl: String): Result<StremioAddon> {
